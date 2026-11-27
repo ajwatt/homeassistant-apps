@@ -1,0 +1,19 @@
+name: Plasma Bigscreen
+version: "0.1.0"
+slug: plasma_bigscreen
+description: Run Debian's Plasma Bigscreen on a Raspberry Pi 4 TV with HDMI-CEC navigation
+arch:
+  - aarch64
+machine:
+  - raspberrypi4-64
+startup: application
+boot: manual
+stage: experimental
+init: false
+timeout: 20
+video: true
+udev: true
+options:
+  cec_device: auto
+schema:
+  cec_device: list(auto|cec0|cec1|off)

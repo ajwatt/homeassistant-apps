@@ -1,0 +1,44 @@
+# Plasma Bigscreen for Home Assistant OS
+
+Experimental app for a Raspberry Pi 4 running 64-bit Home Assistant OS
+with the KMS graphics driver enabled. The Supervisor builds the image on the
+Pi using Debian Forky's ARM64 `plasma-bigscreen` package.
+
+## Install and try it
+
+1. In Home Assistant, go to **Settings → Apps → Install app → ⋮ →
+   Repositories** and add the URL of this GitHub repository.
+2. Select **Plasma Bigscreen** from the **Plasma Bigscreen for Home Assistant**
+   section of the app store.
+3. Open **Plasma Bigscreen** and select **Install**. Leave **Start on boot**
+   off for the first test. The app uses Supervisor's video access and can
+   be tried with **Protection mode** enabled.
+4. Turn on HDMI-CEC on the TV, select the Pi's HDMI input, then select
+   **Start** on the app page. The log lists the HDMI connectors and, when
+   available, the CEC adapter the app is listening on.
+5. Test arrows, OK, Back, and Home in Bigscreen. Select **Stop** on the app
+   page to release the display and check whether the HAOS console returns.
+
+## HDMI-CEC
+
+`cec_device` defaults to `auto`, which tries the Pi's first connected CEC
+adapter. Choose `cec0` or `cec1` explicitly if two screens are connected.
+Use `off` to test HDMI startup with CEC disabled. Restart the app after
+changing the option.
+
+The CEC bridge translates arrows to arrow keys, OK to Enter, Back to Escape,
+and CEC root/contents menu to the Meta key for Bigscreen's home overlay. It
+sends keys to the private KWin session over Wayland. This works independently
+of the kernel's virtual keyboard device. Stop other software that owns the
+same CEC adapter if the app reports a conflict.
+
+If the screen stays blank, check the app log for a DRM or KWin error and
+stop any other app using the Pi's HDMI output before trying again. If
+Bigscreen displays but the remote is idle, check the CEC line in the log
+and restart with the TV on the Pi's HDMI input.
+
+This first version covers the launcher and remote navigation. HDMI audio and
+media playback have not been configured or tested.
+
+- [Home Assistant app repository installation](https://contributors.home-assistant.io/apps/guides/repository/#add-a-repository-to-home-assistant)
+- [Debian ARM64 package](https://packages.debian.org/forky/arm64/plasma-bigscreen)
