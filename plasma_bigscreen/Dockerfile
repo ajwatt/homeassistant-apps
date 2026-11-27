@@ -13,10 +13,15 @@ RUN protocol="$(find /usr/share -name fake-input.xml -print -quit)" \
 
 FROM debian:forky-slim
 
+ENV LANG=C.UTF-8
+
+# Strip KWin's optional real-time scheduling capability for protected containers.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     dbus-daemon fonts-dejavu-core jq kde-style-breeze kwin-wayland \
-    libegl-mesa0 libgl1-mesa-dri libwayland-client0 plasma-bigscreen \
+    libcap2-bin libegl-mesa0 libgl1-mesa-dri libwayland-client0 plasma-bigscreen \
     qt6-wayland tini util-linux \
+    && kwin_caps="$(getcap /usr/bin/kwin_wayland)" \
+    && if [ -n "$kwin_caps" ]; then setcap -r /usr/bin/kwin_wayland; fi \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --user-group --home-dir /data/bigscreen bigscreen \
     && test -x /usr/bin/plasma-bigscreen-envmanager \
