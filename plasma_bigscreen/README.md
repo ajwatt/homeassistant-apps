@@ -26,6 +26,10 @@ adapter. Choose `cec0` or `cec1` explicitly if two screens are connected.
 Use `off` to test HDMI startup with CEC disabled. Restart the app after
 changing the option.
 
+When the app starts with CEC enabled, it announces Bigscreen as the active
+source. Some TVs may switch to the Pi's HDMI input. The app log records the
+announcement and the first remote button it receives.
+
 The CEC bridge translates arrows to arrow keys, OK to Enter, Back to Escape,
 and CEC root/contents menu to the Meta key for Bigscreen's home overlay. It
 sends keys to the private KWin session over Wayland. This works independently

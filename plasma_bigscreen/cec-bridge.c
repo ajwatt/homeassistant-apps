@@ -58,7 +58,7 @@ static uint32_t remote_key(unsigned char button)
 
 static int open_connected_adapter(const char *path)
 {
-    int fd = open(path, O_RDWR | O_CLOEXEC | O_NONBLOCK);
+    int fd = open(path, O_RDWR | O_CLOEXEC);
     if (fd < 0)
         return -1;
 
@@ -71,7 +71,7 @@ static int open_connected_adapter(const char *path)
     return -1;
 }
 
-static void report_active_source(int fd)
+static bool report_active_source(int fd)
 {
     struct cec_log_addrs addresses;
     __u16 physical_address;
@@ -79,7 +79,7 @@ static void report_active_source(int fd)
         !addresses.log_addr_mask ||
         ioctl(fd, CEC_ADAP_G_PHYS_ADDR, &physical_address) < 0 ||
         physical_address == CEC_PHYS_ADDR_INVALID)
-        return;
+        return false;
 
     struct cec_msg response;
     cec_msg_init(&response, addresses.log_addr[0], CEC_LOG_ADDR_BROADCAST);
@@ -87,15 +87,25 @@ static void report_active_source(int fd)
     response.msg[1] = CEC_MSG_ACTIVE_SOURCE;
     response.msg[2] = physical_address >> 8;
     response.msg[3] = physical_address & 0xff;
-    if (ioctl(fd, CEC_TRANSMIT, &response) < 0)
+    if (ioctl(fd, CEC_TRANSMIT, &response) < 0) {
         perror("CEC active source announcement");
+        return false;
+    }
+    if (response.tx_status && !(response.tx_status & CEC_TX_STATUS_OK)) {
+        fprintf(stderr, "HDMI-CEC active source announcement failed (transmit status 0x%02x).\n",
+                (unsigned int)response.tx_status);
+        return false;
+    }
+    return true;
 }
 
 static int receive_buttons(int fd, struct wl_display *display,
                            struct org_kde_kwin_fake_input *input)
 {
     uint32_t held_key = KEY_RESERVED;
-    bool active_source = false;
+    bool active_source = true;
+    bool received_button = false;
+    bool forwarded_button = false;
     struct pollfd peers[] = {
         { .fd = fd, .events = POLLIN },
         { .fd = wl_display_get_fd(display), .events = POLLIN },
@@ -152,6 +162,12 @@ static int receive_buttons(int fd, struct wl_display *display,
                 if (message.len < 3)
                     continue;
                 key = remote_key(message.msg[2]);
+                if (!received_button) {
+                    fprintf(stderr, "Received HDMI-CEC button 0x%02x from device %u%s.\n",
+                            (unsigned int)message.msg[2], (unsigned int)cec_msg_initiator(&message),
+                            key == KEY_RESERVED ? " (no Bigscreen mapping)" : "");
+                    received_button = true;
+                }
                 if (key == KEY_RESERVED)
                     continue;
                 active_source = true;
@@ -172,6 +188,10 @@ static int receive_buttons(int fd, struct wl_display *display,
         held_key = key;
         if (wl_display_flush(display) < 0)
             return -1;
+        if (key != KEY_RESERVED && !forwarded_button) {
+            fprintf(stderr, "Sent the first HDMI-CEC key to KWin.\n");
+            forwarded_button = true;
+        }
     }
     return 0;
 }
@@ -254,6 +274,25 @@ int main(int argc, char **argv)
         goto done;
     }
     registered_here = true;
+
+    // Finish claiming an address and announce the source before polling for buttons.
+    if (ioctl(fd, CEC_ADAP_G_LOG_ADDRS, &addresses) < 0) {
+        perror("Read Bigscreen HDMI-CEC logical address");
+        goto done;
+    }
+    if (!addresses.log_addr_mask || addresses.log_addr[0] >= CEC_LOG_ADDR_UNREGISTERED) {
+        fprintf(stderr, "%s did not claim an HDMI-CEC playback address.\n", path);
+        goto done;
+    }
+    if (report_active_source(fd)) {
+        fprintf(stderr, "Announced Bigscreen as the active HDMI-CEC source on %s (logical address %u).\n",
+                path, (unsigned int)addresses.log_addr[0]);
+    }
+    int flags = fcntl(fd, F_GETFL);
+    if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+        perror("Set HDMI-CEC adapter to nonblocking mode");
+        goto done;
+    }
 
     fprintf(stderr, "Listening for HDMI-CEC remote buttons on %s.\n", path);
     result = receive_buttons(fd, display, input) < 0 ? 1 : 0;
