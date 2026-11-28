@@ -26,9 +26,10 @@ adapter. Choose `cec0` or `cec1` explicitly if two screens are connected.
 Use `off` to test HDMI startup with CEC disabled. Restart the app after
 changing the option.
 
-When the app starts with CEC enabled, it announces Bigscreen as the active
-source. Some TVs may switch to the Pi's HDMI input. The app log records the
-announcement and the first remote button it receives.
+The app uses libCEC for TV-specific compatibility, including LG SIMPLINK.
+When CEC is enabled, starting the app can switch the TV to the Pi's HDMI
+input or wake the TV. The app log records the detected TV vendor ID and
+the first remote button it receives.
 
 If the remote still does not respond, enable `cec_debug` in the app
 configuration, restart it, and press the arrows and OK. The log will show

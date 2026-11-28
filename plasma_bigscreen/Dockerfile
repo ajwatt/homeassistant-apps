@@ -1,7 +1,7 @@
 FROM debian:forky-slim AS bridge-build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc libc6-dev linux-libc-dev libwayland-bin libwayland-dev plasma-wayland-protocols
+    gcc libc6-dev libcec-dev linux-libc-dev libwayland-bin libwayland-dev plasma-wayland-protocols
 WORKDIR /build
 COPY cec-bridge.c .
 RUN protocol="$(find /usr/share -name fake-input.xml -print -quit)" \
@@ -9,7 +9,7 @@ RUN protocol="$(find /usr/share -name fake-input.xml -print -quit)" \
     && wayland-scanner client-header "$protocol" fake-input-client.h \
     && wayland-scanner private-code "$protocol" fake-input-protocol.c \
     && gcc -std=c17 -Wall -Wextra -Werror -O2 \
-        -o cec-bridge cec-bridge.c fake-input-protocol.c -lwayland-client
+        -o cec-bridge cec-bridge.c fake-input-protocol.c -lcec -lwayland-client
 
 FROM debian:forky-slim
 
@@ -18,7 +18,7 @@ ENV LANG=C.UTF-8
 # Strip KWin's optional real-time scheduling capability for protected containers.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     dbus-daemon fonts-dejavu-core jq kde-style-breeze kwin-wayland \
-    libcap2-bin libegl-mesa0 libgl1-mesa-dri libwayland-client0 plasma-bigscreen \
+    libcap2-bin libcec8 libegl-mesa0 libgl1-mesa-dri libwayland-client0 plasma-bigscreen \
     qt6-wayland tini util-linux \
     && kwin_caps="$(getcap /usr/bin/kwin_wayland)" \
     && if [ -n "$kwin_caps" ]; then setcap -r /usr/bin/kwin_wayland; fi \

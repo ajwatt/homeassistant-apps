@@ -1,5 +1,5 @@
 name: Plasma Bigscreen
-version: "0.1.4"
+version: "0.1.5"
 slug: plasma_bigscreen
 description: Run Debian's Plasma Bigscreen on a Raspberry Pi 4 TV with HDMI-CEC navigation
 arch:
