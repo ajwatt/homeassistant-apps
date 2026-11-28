@@ -28,6 +28,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && test -x /usr/bin/plasmashell
 
 COPY --from=bridge-build /build/cec-bridge /usr/local/bin/cec-bridge
+COPY org.homeassistant.plasma-bigscreen.cec-bridge.desktop /usr/share/applications/
 COPY start.sh session.sh /usr/local/bin/
 RUN chmod 755 /usr/local/bin/start.sh /usr/local/bin/session.sh
 

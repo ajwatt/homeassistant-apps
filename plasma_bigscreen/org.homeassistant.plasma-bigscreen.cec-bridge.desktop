@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Plasma Bigscreen HDMI-CEC Bridge
+Exec=/usr/local/bin/cec-bridge auto
+NoDisplay=true
+X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input

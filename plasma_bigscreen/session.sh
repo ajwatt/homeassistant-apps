@@ -3,7 +3,7 @@ set -eu
 
 if [ "${1:-}" = desktop ]; then
     if [ "$CEC_DEVICE" != off ]; then
-        cec-bridge "$CEC_DEVICE" &
+        /usr/local/bin/cec-bridge "$CEC_DEVICE" &
     fi
     exec plasmashell -p org.kde.plasma.bigscreen
 fi

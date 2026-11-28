@@ -197,8 +197,13 @@ int main(int argc, char **argv)
     struct org_kde_kwin_fake_input *input = NULL;
     struct wl_registry *registry = wl_display_get_registry(display);
     wl_registry_add_listener(registry, &registry_listener, &input);
-    if (wl_display_roundtrip(display) < 0 || !input) {
-        fprintf(stderr, "KWin did not expose its Wayland keyboard input protocol.\n");
+    if (wl_display_roundtrip(display) < 0) {
+        perror("Read KWin's Wayland interfaces");
+        wl_display_disconnect(display);
+        return 1;
+    }
+    if (!input) {
+        fprintf(stderr, "KWin did not expose org_kde_kwin_fake_input version 4 or newer to the CEC bridge.\n");
         wl_display_disconnect(display);
         return 1;
     }
