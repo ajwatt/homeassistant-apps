@@ -30,6 +30,11 @@ When the app starts with CEC enabled, it announces Bigscreen as the active
 source. Some TVs may switch to the Pi's HDMI input. The app log records the
 announcement and the first remote button it receives.
 
+If the remote still does not respond, enable `cec_debug` in the app
+configuration, restart it, and press the arrows and OK. The log will show
+the sender, destination, and opcode of each CEC message delivered to the
+app. Turn `cec_debug` off after collecting the log.
+
 The CEC bridge translates arrows to arrow keys, OK to Enter, Back to Escape,
 and CEC root/contents menu to the Meta key for Bigscreen's home overlay. It
 sends keys to the private KWin session over Wayland. This works independently

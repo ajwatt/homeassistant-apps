@@ -18,6 +18,8 @@ case "$CEC_DEVICE" in
     *) echo "Invalid cec_device value: $CEC_DEVICE" >&2; exit 1 ;;
 esac
 export CEC_DEVICE
+CEC_DEBUG=$(jq -r 'if .cec_debug then "1" else "0" end' /data/options.json)
+export CEC_DEBUG
 
 set -- /dev/dri/card[0-9]*
 if [ ! -c "$1" ]; then

@@ -3,11 +3,13 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/cec.h>
+#include <linux/cec-funcs.h>
 #include <linux/input-event-codes.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -71,39 +73,47 @@ static int open_connected_adapter(const char *path)
     return -1;
 }
 
-static bool report_active_source(int fd)
+static bool transmit_message(int fd, struct cec_msg *message, const char *description)
 {
-    struct cec_log_addrs addresses;
-    __u16 physical_address;
-    if (ioctl(fd, CEC_ADAP_G_LOG_ADDRS, &addresses) < 0 ||
-        !addresses.log_addr_mask ||
-        ioctl(fd, CEC_ADAP_G_PHYS_ADDR, &physical_address) < 0 ||
-        physical_address == CEC_PHYS_ADDR_INVALID)
-        return false;
-
-    struct cec_msg response;
-    cec_msg_init(&response, addresses.log_addr[0], CEC_LOG_ADDR_BROADCAST);
-    response.len = 4;
-    response.msg[1] = CEC_MSG_ACTIVE_SOURCE;
-    response.msg[2] = physical_address >> 8;
-    response.msg[3] = physical_address & 0xff;
-    if (ioctl(fd, CEC_TRANSMIT, &response) < 0) {
-        perror("CEC active source announcement");
+    if (ioctl(fd, CEC_TRANSMIT, message) < 0) {
+        perror(description);
         return false;
     }
-    if (response.tx_status && !(response.tx_status & CEC_TX_STATUS_OK)) {
-        fprintf(stderr, "HDMI-CEC active source announcement failed (transmit status 0x%02x).\n",
-                (unsigned int)response.tx_status);
+    if (message->tx_status && !(message->tx_status & CEC_TX_STATUS_OK)) {
+        fprintf(stderr, "%s failed (transmit status 0x%02x).\n",
+                description, (unsigned int)message->tx_status);
         return false;
     }
     return true;
 }
 
+static bool report_active_source(int fd, __u8 logical_address)
+{
+    __u16 physical_address;
+    if (ioctl(fd, CEC_ADAP_G_PHYS_ADDR, &physical_address) < 0 ||
+        physical_address == CEC_PHYS_ADDR_INVALID)
+        return false;
+
+    struct cec_msg response;
+    cec_msg_init(&response, logical_address, CEC_LOG_ADDR_BROADCAST);
+    cec_msg_active_source(&response, physical_address);
+    return transmit_message(fd, &response, "HDMI-CEC active source announcement");
+}
+
+static bool report_menu_status(int fd, __u8 source, __u8 destination, bool menu_active)
+{
+    struct cec_msg response;
+    cec_msg_init(&response, source, destination);
+    cec_msg_menu_status(&response, menu_active ? CEC_OP_MENU_STATE_ACTIVATED : CEC_OP_MENU_STATE_DEACTIVATED);
+    return transmit_message(fd, &response, "HDMI-CEC menu status");
+}
+
 static int receive_buttons(int fd, struct wl_display *display,
-                           struct org_kde_kwin_fake_input *input)
+                           struct org_kde_kwin_fake_input *input, __u8 logical_address, bool debug)
 {
     uint32_t held_key = KEY_RESERVED;
     bool active_source = true;
+    bool menu_active = true;
     bool received_button = false;
     bool forwarded_button = false;
     struct pollfd peers[] = {
@@ -138,6 +148,13 @@ static int receive_buttons(int fd, struct wl_display *display,
             }
             if (!(message.rx_status & CEC_RX_STATUS_OK) || message.len < 2)
                 continue;
+            __u8 initiator = cec_msg_initiator(&message);
+            __u8 destination = cec_msg_destination(&message);
+            if (debug) {
+                fprintf(stderr, "HDMI-CEC RX %x -> %x opcode 0x%02x.\n",
+                        (unsigned int)initiator, (unsigned int)destination,
+                        (unsigned int)message.msg[1]);
+            }
 
             switch (message.msg[1]) {
             case CEC_MSG_SET_STREAM_PATH: {
@@ -146,8 +163,11 @@ static int receive_buttons(int fd, struct wl_display *display,
                     ioctl(fd, CEC_ADAP_G_PHYS_ADDR, &address) == 0 &&
                     address != CEC_PHYS_ADDR_INVALID &&
                     address == (message.msg[2] << 8 | message.msg[3]);
-                if (active_source)
-                    report_active_source(fd);
+                if (active_source) {
+                    menu_active = true;
+                    if (report_active_source(fd, logical_address))
+                        report_menu_status(fd, logical_address, CEC_LOG_ADDR_TV, menu_active);
+                }
                 continue;
             }
             case CEC_MSG_ACTIVE_SOURCE:
@@ -156,15 +176,32 @@ static int receive_buttons(int fd, struct wl_display *display,
                 continue;
             case CEC_MSG_REQUEST_ACTIVE_SOURCE:
                 if (active_source)
-                    report_active_source(fd);
+                    report_active_source(fd, logical_address);
                 continue;
+            case CEC_MSG_MENU_REQUEST:
+                if (destination != logical_address || initiator == CEC_LOG_ADDR_UNREGISTERED ||
+                    message.len < 3 || message.msg[2] > CEC_OP_MENU_REQUEST_QUERY)
+                    continue;
+                if (message.msg[2] != CEC_OP_MENU_REQUEST_QUERY)
+                    menu_active = message.msg[2] == CEC_OP_MENU_REQUEST_ACTIVATE;
+                report_menu_status(fd, destination, initiator, menu_active && active_source);
+                continue;
+            case CEC_MSG_GIVE_DEVICE_POWER_STATUS: {
+                if (destination != logical_address || initiator == CEC_LOG_ADDR_UNREGISTERED)
+                    continue;
+                struct cec_msg response;
+                cec_msg_init(&response, destination, initiator);
+                cec_msg_report_power_status(&response, CEC_OP_POWER_STATUS_ON);
+                transmit_message(fd, &response, "HDMI-CEC playback power status");
+                continue;
+            }
             case CEC_MSG_USER_CONTROL_PRESSED:
                 if (message.len < 3)
                     continue;
                 key = remote_key(message.msg[2]);
                 if (!received_button) {
                     fprintf(stderr, "Received HDMI-CEC button 0x%02x from device %u%s.\n",
-                            (unsigned int)message.msg[2], (unsigned int)cec_msg_initiator(&message),
+                            (unsigned int)message.msg[2], (unsigned int)initiator,
                             key == KEY_RESERVED ? " (no Bigscreen mapping)" : "");
                     received_button = true;
                 }
@@ -284,9 +321,12 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s did not claim an HDMI-CEC playback address.\n", path);
         goto done;
     }
-    if (report_active_source(fd)) {
+    __u8 logical_address = addresses.log_addr[0];
+    if (report_active_source(fd, logical_address)) {
         fprintf(stderr, "Announced Bigscreen as the active HDMI-CEC source on %s (logical address %u).\n",
-                path, (unsigned int)addresses.log_addr[0]);
+                path, (unsigned int)logical_address);
+        if (report_menu_status(fd, logical_address, CEC_LOG_ADDR_TV, true))
+            fprintf(stderr, "TV acknowledged the HDMI-CEC menu activation message.\n");
     }
     int flags = fcntl(fd, F_GETFL);
     if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
@@ -295,7 +335,8 @@ int main(int argc, char **argv)
     }
 
     fprintf(stderr, "Listening for HDMI-CEC remote buttons on %s.\n", path);
-    result = receive_buttons(fd, display, input) < 0 ? 1 : 0;
+    const char *debug = getenv("CEC_DEBUG");
+    result = receive_buttons(fd, display, input, logical_address, debug && strcmp(debug, "1") == 0) < 0 ? 1 : 0;
     if (result && !stopping)
         perror("Listen for HDMI-CEC buttons");
 
