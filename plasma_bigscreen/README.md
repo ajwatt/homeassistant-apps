@@ -19,6 +19,21 @@ Pi using Debian Forky's ARM64 `plasma-bigscreen` package.
 5. Test arrows, OK, Back, and Home in Bigscreen. Select **Stop** on the app
    page to release the display and check whether the HAOS console returns.
 
+## USB keyboard and mouse
+
+Plug the keyboard, mouse, or USB receiver into the Pi. In the app's
+**Configuration** tab, add the keyboard and/or mouse to `input_devices`,
+then save and restart the app. Choose the matching `…-event-kbd` and
+`…-event-mouse` entries when available. A combined receiver may show
+separate entries for the keyboard and mouse. Leave the list empty when
+you only want to use HDMI-CEC.
+
+Keep Protection mode enabled. Home Assistant grants access to the devices
+selected in the list. Connect them before starting the app. If a selected
+device is disconnected and the app fails to start, reconnect it or remove
+it from the list. **Esc** goes back, **Enter** selects, and the
+**Windows/Super** key opens Bigscreen's home overlay.
+
 ## HDMI-CEC
 
 `cec_device` defaults to `auto`, which tries the Pi's first connected CEC
