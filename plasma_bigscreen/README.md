@@ -26,6 +26,12 @@ adapter. Choose `cec0` or `cec1` explicitly if two screens are connected.
 Use `off` to test HDMI startup with CEC disabled. Restart the app after
 changing the option.
 
+If your TV keeps Back or Home for its own menus, enable
+`cec_ok_hold_navigation` and restart the app. A tap of **OK** still selects.
+Hold **OK** for about one second, then release it to go Back. Hold **OK**
+for at least 1.5 seconds, then release it to open Bigscreen's home overlay.
+This depends on the TV forwarding how long **OK** was held.
+
 The app uses libCEC for TV-specific compatibility, including LG SIMPLINK.
 When CEC is enabled, starting the app can switch the TV to the Pi's HDMI
 input or wake the TV. The app log records the detected TV vendor ID and
@@ -34,7 +40,8 @@ the first remote button it receives.
 If the remote still does not respond, enable `cec_debug` in the app
 configuration, restart it, and press the arrows and OK. The log will show
 the sender, destination, and opcode of each CEC message delivered to the
-app. Turn `cec_debug` off after collecting the log.
+app, plus decoded button codes and durations. Turn `cec_debug` off after
+collecting the log.
 
 The CEC bridge translates arrows to arrow keys, OK to Enter, Back to Escape,
 and CEC root/contents menu to the Meta key for Bigscreen's home overlay. It

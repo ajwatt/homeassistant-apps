@@ -87,6 +87,7 @@ struct bridge_callbacks {
     int key_pipe;
     bool debug;
     bool received_key;
+    bool ok_hold_navigation;
 };
 
 static void log_cec(void *data, const cec_log_message *message)
@@ -111,12 +112,34 @@ static void queue_key(void *data, const cec_keypress *keypress)
 {
     struct bridge_callbacks *callbacks = data;
     uint32_t key = remote_key(keypress->keycode);
-    if (!callbacks->received_key) {
-        fprintf(stderr, "Received HDMI-CEC button 0x%02x%s.\n",
-                (unsigned int)keypress->keycode, key == KEY_RESERVED ? " (no Bigscreen mapping)" : "");
+    if (callbacks->debug || !callbacks->received_key) {
+        fprintf(stderr, "Received HDMI-CEC button 0x%02x, duration %u ms%s.\n",
+                (unsigned int)keypress->keycode, (unsigned int)keypress->duration,
+                key == KEY_RESERVED ? " (no Bigscreen mapping)" : "");
         callbacks->received_key = true;
     }
-    if (key != KEY_RESERVED && write(callbacks->key_pipe, keypress, sizeof(*keypress)) < 0)
+    if (key == KEY_RESERVED)
+        return;
+
+    if (callbacks->ok_hold_navigation && keypress->keycode == CEC_USER_CONTROL_CODE_SELECT) {
+        // Wait for release so a hold never also selects the focused item.
+        if (keypress->duration == 0)
+            return;
+
+        cec_user_control_code action = CEC_USER_CONTROL_CODE_SELECT;
+        if (keypress->duration >= 1500)
+            action = CEC_USER_CONTROL_CODE_ROOT_MENU;
+        else if (keypress->duration >= 700)
+            action = CEC_USER_CONTROL_CODE_EXIT;
+        const cec_keypress tap[] = {
+            { .keycode = action, .duration = 0 },
+            { .keycode = action, .duration = keypress->duration },
+        };
+        if (write(callbacks->key_pipe, tap, sizeof(tap)) < 0)
+            perror("Queue HDMI-CEC navigation key");
+        return;
+    }
+    if (write(callbacks->key_pipe, keypress, sizeof(*keypress)) < 0)
         perror("Queue HDMI-CEC key");
 }
 
@@ -194,9 +217,11 @@ static int listen_for_cec(const char *device, struct wl_display *display,
         return -1;
     }
     const char *debug = getenv("CEC_DEBUG");
+    const char *ok_hold_navigation = getenv("CEC_OK_HOLD_NAVIGATION");
     struct bridge_callbacks callback_data = {
         .key_pipe = key_pipe[1],
         .debug = debug && strcmp(debug, "1") == 0,
+        .ok_hold_navigation = ok_hold_navigation && strcmp(ok_hold_navigation, "1") == 0,
     };
     ICECCallbacks callbacks = {
         .logMessage = log_cec,

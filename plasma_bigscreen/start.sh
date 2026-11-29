@@ -20,6 +20,8 @@ esac
 export CEC_DEVICE
 CEC_DEBUG=$(jq -r 'if .cec_debug then "1" else "0" end' /data/options.json)
 export CEC_DEBUG
+CEC_OK_HOLD_NAVIGATION=$(jq -r 'if .cec_ok_hold_navigation then "1" else "0" end' /data/options.json)
+export CEC_OK_HOLD_NAVIGATION
 
 set -- /dev/dri/card[0-9]*
 if [ ! -c "$1" ]; then
